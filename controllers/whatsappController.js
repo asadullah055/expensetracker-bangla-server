@@ -36,8 +36,8 @@ const getMetaTextMessages = (payload = {}) => {
 
 const sendMetaTextMessage = async ({ to, text }) => {
   const token = process.env.WHATSAPP_ACCESS_TOKEN;
-  const phoneNumberId = 1050848678101114;
-  const apiVersion = process.env.WHATSAPP_API_VERSION || "v25.0";
+  const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID;
+  const apiVersion = process.env.WHATSAPP_API_VERSION || "v21.0";
 
   if (!token || !phoneNumberId) {
     throw new Error("Missing WHATSAPP_ACCESS_TOKEN or WHATSAPP_PHONE_NUMBER_ID");
@@ -226,3 +226,4 @@ exports.handleIncomingWhatsapp = async (req, res) => {
     return res.sendStatus(200);
   }
 };
+
