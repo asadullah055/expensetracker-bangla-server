@@ -68,6 +68,48 @@ exports.getAllIncome = async (req, res) => {
   }
 };
 
+// Update Income Source
+
+exports.updateIncome = async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const { id } = req.params;
+    const { incomeTypeId, workspaceId, amount, date } = req.body;
+
+    if (!isValidObjectId(id)) {
+      return res.status(400).json({ message: "Invalid income id" });
+    }
+
+    if (!incomeTypeId || !workspaceId || !amount || !date) {
+      return res.status(400).json({ message: "All fields are required" });
+    }
+
+    if (!isValidObjectId(incomeTypeId) || !isValidObjectId(workspaceId)) {
+      return res.status(400).json({ message: "Invalid income data" });
+    }
+
+    const updatedIncome = await Income.findOneAndUpdate(
+      { _id: id, userId },
+      {
+        incomeTypeId,
+        workspaceId,
+        amount,
+        date: new Date(date),
+      },
+      { returnDocument: "after", runValidators: true },
+    );
+
+    if (!updatedIncome) {
+      return res.status(404).json({ message: "Income not found" });
+    }
+
+    res.status(200).json(updatedIncome);
+  } catch (error) {
+    console.log(error);
+    res.status(500).json({ message: "Server Error" });
+  }
+};
+
 // Delete Income Source
 
 exports.deleteIncome = async (req, res) => {

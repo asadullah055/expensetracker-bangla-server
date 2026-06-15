@@ -68,6 +68,48 @@ exports.getAllExpense = async (req, res) => {
   }
 };
 
+// Update Expense Source
+
+exports.updateExpense = async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const { id } = req.params;
+    const { expenseTypeId, workspaceId, amount, date } = req.body;
+
+    if (!isValidObjectId(id)) {
+      return res.status(400).json({ message: "Invalid expense id" });
+    }
+
+    if (!expenseTypeId || !workspaceId || !amount || !date) {
+      return res.status(400).json({ message: "All fields are required" });
+    }
+
+    if (!isValidObjectId(expenseTypeId) || !isValidObjectId(workspaceId)) {
+      return res.status(400).json({ message: "Invalid expense data" });
+    }
+
+    const updatedExpense = await Expense.findOneAndUpdate(
+      { _id: id, userId },
+      {
+        expenseTypeId,
+        workspaceId,
+        amount,
+        date: new Date(date),
+      },
+      { returnDocument: "after", runValidators: true },
+    );
+
+    if (!updatedExpense) {
+      return res.status(404).json({ message: "Expense not found" });
+    }
+
+    res.status(200).json(updatedExpense);
+  } catch (error) {
+    console.log(error);
+    res.status(500).json({ message: "Server Error" });
+  }
+};
+
 // Delete Expense Source
 
 exports.deleteExpense = async (req, res) => {

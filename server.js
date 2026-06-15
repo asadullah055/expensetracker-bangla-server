@@ -11,8 +11,13 @@ const incomeCategoryRoutes = require("./routes/incomeCategoriesRoutes");
 const expenseCategoryRoutes = require("./routes/expenseCategoriesRoutes");
 const companyRoutes = require("./routes/companyRoutes");
 const whatsappRoutes = require("./routes/whatsappRoutes");
-
+const dns = require("dns");
 const app = express();
+
+// add dns
+// dns.setDefaultResultOrder("ipv4first");
+dns.setServers(["8.8.8.8", "8.8.4.4", "1.1.1.1", "1.0.0.1"]);
+
 
 app.use(
   cors({
