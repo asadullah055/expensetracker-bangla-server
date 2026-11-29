@@ -1,8 +1,10 @@
 // Add Income Source
 
 const Income = require("../models/Income");
+const IncomeCategory = require("../models/IncomeCategory");
 const { isValidObjectId } = require("mongoose");
 const xlsx = require("xlsx");
+const { resolveCategoryForWrite, withCategoryWrite } = require("../utils/ledgerCategories");
 exports.addIncome = async (req, res) => {
   const userId = req.user.id;
   try {
@@ -11,16 +13,21 @@ exports.addIncome = async (req, res) => {
     if (!incomeTypeId || !workspaceId || !amount || !date) {
       return res.status(400).json({ message: "All fields are required" });
     }
-    const newIncome = new Income({
-      userId,
-      incomeTypeId,
-      amount,
-      workspaceId,
-      date: new Date(date),
+    const newIncome = await withCategoryWrite(userId, workspaceId, async (session) => {
+      const category = await resolveCategoryForWrite(IncomeCategory, incomeTypeId, workspaceId, session);
+      return new Income({
+        userId,
+        incomeTypeId: category._id,
+        amount,
+        workspaceId,
+        date: new Date(date),
+      }).save({ session });
     });
-    await newIncome.save();
     res.status(200).json(newIncome);
   } catch (error) {
+    if (error.code === "LEDGER_NOT_FOUND" || error.code === "CATEGORY_UNAVAILABLE") {
+      return res.status(error.status).json({ message: error.message });
+    }
     console.log(error);
     res.status(500).json({ message: "Server Error" });
   }
@@ -87,17 +94,18 @@ exports.updateIncome = async (req, res) => {
     if (!isValidObjectId(incomeTypeId) || !isValidObjectId(workspaceId)) {
       return res.status(400).json({ message: "Invalid income data" });
     }
-
-    const updatedIncome = await Income.findOneAndUpdate(
-      { _id: id, userId },
-      {
-        incomeTypeId,
-        workspaceId,
-        amount,
-        date: new Date(date),
-      },
-      { returnDocument: "after", runValidators: true },
-    );
+    const updatedIncome = await withCategoryWrite(userId, workspaceId, async (session) => {
+      const category = await resolveCategoryForWrite(IncomeCategory, incomeTypeId, workspaceId, session);
+      return Income.findOneAndUpdate(
+        { _id: id, userId, workspaceId },
+        {
+          incomeTypeId: category._id,
+          amount,
+          date: new Date(date),
+        },
+        { returnDocument: "after", runValidators: true, session },
+      );
+    });
 
     if (!updatedIncome) {
       return res.status(404).json({ message: "Income not found" });
@@ -105,6 +113,9 @@ exports.updateIncome = async (req, res) => {
 
     res.status(200).json(updatedIncome);
   } catch (error) {
+    if (error.code === "LEDGER_NOT_FOUND" || error.code === "CATEGORY_UNAVAILABLE") {
+      return res.status(error.status).json({ message: error.message });
+    }
     console.log(error);
     res.status(500).json({ message: "Server Error" });
   }

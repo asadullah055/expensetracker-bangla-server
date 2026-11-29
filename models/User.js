@@ -1,5 +1,6 @@
 const mongoose = require("mongoose");
 const bcrypt = require("bcryptjs");
+const { ledgerTypes, ledgerOpeningSchema } = require("../utils/ledgerFields");
 
 const UserSchema = new mongoose.Schema(
 {
@@ -7,6 +8,11 @@ const UserSchema = new mongoose.Schema(
     email: { type: String, required: true, unique: true },
     password: { type: String, required: true },
     profileImageUrl: { type: String, default: null },
+    legacyLedger: new mongoose.Schema({
+        name: { type: String, required: true, trim: true },
+        type: { type: String, enum: ledgerTypes, required: true },
+        opening: ledgerOpeningSchema,
+    }, { _id: false }),
 },
 { timestamps: true }
 );

@@ -1,4 +1,5 @@
 const mongoose = require("mongoose");
+const { ledgerTypes, ledgerOpeningSchema } = require("../utils/ledgerFields");
 
 const CompanySchema = new mongoose.Schema(
   {
@@ -8,6 +9,8 @@ const CompanySchema = new mongoose.Schema(
       required: true,
     },
     companyName: { type: String },
+    ledgerType: { type: String, enum: ledgerTypes, default: "other" },
+    opening: ledgerOpeningSchema,
   },
   { timestamps: true },
 );

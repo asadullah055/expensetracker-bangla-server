@@ -10,7 +10,6 @@ const dashboardRoutes = require("./routes/dashboardRoutes");
 const incomeCategoryRoutes = require("./routes/incomeCategoriesRoutes");
 const expenseCategoryRoutes = require("./routes/expenseCategoriesRoutes");
 const companyRoutes = require("./routes/companyRoutes");
-const whatsappRoutes = require("./routes/whatsappRoutes");
 const dns = require("dns");
 const app = express();
 
@@ -47,7 +46,6 @@ app.use("/api/v1/dashboard", dashboardRoutes);
 app.use("/api/v1/incomecategory", incomeCategoryRoutes);
 app.use("/api/v1/expensecategory", expenseCategoryRoutes);
 app.use("/api/v1/company", companyRoutes);
-app.use("/api/v1/whatsapp", whatsappRoutes);
 
 app.use("/uploads", express.static(path.join(__dirname, "uploads")));
 

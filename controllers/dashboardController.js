@@ -1,6 +1,9 @@
 const Income = require("../models/Income");
 const Expense = require("../models/Expense");
+const Company = require("../models/Company");
 const { isValidObjectId, Types } = require("mongoose");
+const { isLegacyWorkspace } = require("../utils/workspaceAccess");
+const { accountingScope, getLedgerTotals } = require("../utils/ledgerTotals");
 
 exports.getDashboardData = async (req, res) => {
   try {
@@ -36,19 +39,16 @@ exports.getDashboardData = async (req, res) => {
       };
     };
 
-    //fetch total income and expense
-    const totalIncome = await Income.aggregate([
-      { $match: { userId: userIdObj, workspaceId: workspaceIdObj } },
-      { $group: { _id: null, total: { $sum: "$amount" } } },
-    ]);
-    const totalExpense = await Expense.aggregate([
-      { $match: { userId: userIdObj, workspaceId: workspaceIdObj } },
-      { $group: { _id: null, total: { $sum: "$amount" } } },
-    ]);
+    const ledger = isLegacyWorkspace(userId, workspaceId)
+      ? req.user.legacyLedger
+      : await Company.findOne({ _id: workspaceIdObj, userId: userIdObj }).select("opening").lean();
+    const opening = ledger?.opening ?? null;
+    const scope = accountingScope({ userId: userIdObj, workspaceId: workspaceIdObj }, opening);
+    const totals = await getLedgerTotals(scope, opening);
+
     // get income transactions in the last 60 days
     const last60DaysIncomeTransactions = await Income.find({
-      userId: userIdObj,
-      workspaceId: workspaceIdObj,
+      ...scope,
       date: { $gte: new Date(Date.now() - 60 * 24 * 60 * 60 * 1000) },
     })
       .populate("incomeTypeId", "category type")
@@ -62,8 +62,7 @@ exports.getDashboardData = async (req, res) => {
 
     // get expense transactions in the last 60 days
     const last30DaysExpenseTransactions = await Expense.find({
-      userId: userIdObj,
-      workspaceId: workspaceIdObj,
+      ...scope,
       date: { $gte: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000) },
     })
       .populate("expenseTypeId", "category type")
@@ -75,20 +74,21 @@ exports.getDashboardData = async (req, res) => {
       0,
     );
 
-    // fetch recent 5 transactions
-    // Fetch last 5 transactions (income + expenses)
-
+    const recentSort = { createdAt: -1, _id: -1 };
     const lastTransactions = [
-      ...(await Income.find({ userId: userIdObj, workspaceId: workspaceIdObj })
+      ...(await Income.find(scope)
         .populate("incomeTypeId", "category type")
-        .sort({ date: -1 })
+        .sort(recentSort)
         .limit(5)).map((txn) => withCategoryName(txn, "income")),
 
-      ...(await Expense.find({ userId: userIdObj, workspaceId: workspaceIdObj })
+      ...(await Expense.find(scope)
         .populate("expenseTypeId", "category type")
-        .sort({ date: -1 })
+        .sort(recentSort)
         .limit(5)).map((txn) => withCategoryName(txn, "expense")),
-    ].sort((a, b) => b.date - a.date);
+    ].sort((a, b) =>
+      (b.createdAt ?? 0) - (a.createdAt ?? 0) ||
+      String(b._id).localeCompare(String(a._id)),
+    );
 
     const last60DaysIncomeWithCategory = last60DaysIncomeTransactions.map((txn) =>
       withCategoryName(txn, "income"),
@@ -100,13 +100,7 @@ exports.getDashboardData = async (req, res) => {
 
     // Final Response
     res.json({
-      totalBalance:
-        (totalIncome[0]?.total || 0) - (totalExpense[0]?.total || 0),
-
-      totalIncome: totalIncome[0]?.total || 0,
-
-      totalExpenses: totalExpense[0]?.total || 0,
-
+      ...totals,
       last30DaysExpenses: {
         total: expensesLast30Days,
         transactions: last30DaysExpenseWithCategory,

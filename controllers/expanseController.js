@@ -1,8 +1,10 @@
 // Add Expense Source
 
 const Expense = require("../models/Expense");
+const ExpenseCategory = require("../models/ExpenseCategories");
 const { isValidObjectId } = require("mongoose");
 const xlsx = require("xlsx");
+const { resolveCategoryForWrite, withCategoryWrite } = require("../utils/ledgerCategories");
 exports.addExpense = async (req, res) => {
   const userId = req.user.id;
   try {
@@ -11,16 +13,21 @@ exports.addExpense = async (req, res) => {
     if (!expenseTypeId || !workspaceId || !amount || !date) {
       return res.status(400).json({ message: "All fields are required" });
     }
-    const newExpense = new Expense({
-      userId,
-      expenseTypeId,
-      workspaceId,
-      amount,
-      date: new Date(date),
+    const newExpense = await withCategoryWrite(userId, workspaceId, async (session) => {
+      const category = await resolveCategoryForWrite(ExpenseCategory, expenseTypeId, workspaceId, session);
+      return new Expense({
+        userId,
+        expenseTypeId: category._id,
+        amount,
+        workspaceId,
+        date: new Date(date),
+      }).save({ session });
     });
-    await newExpense.save();
     res.status(200).json(newExpense);
   } catch (error) {
+    if (error.code === "LEDGER_NOT_FOUND" || error.code === "CATEGORY_UNAVAILABLE") {
+      return res.status(error.status).json({ message: error.message });
+    }
     console.log(error);
     res.status(500).json({ message: "Server Error" });
   }
@@ -87,17 +94,18 @@ exports.updateExpense = async (req, res) => {
     if (!isValidObjectId(expenseTypeId) || !isValidObjectId(workspaceId)) {
       return res.status(400).json({ message: "Invalid expense data" });
     }
-
-    const updatedExpense = await Expense.findOneAndUpdate(
-      { _id: id, userId },
-      {
-        expenseTypeId,
-        workspaceId,
-        amount,
-        date: new Date(date),
-      },
-      { returnDocument: "after", runValidators: true },
-    );
+    const updatedExpense = await withCategoryWrite(userId, workspaceId, async (session) => {
+      const category = await resolveCategoryForWrite(ExpenseCategory, expenseTypeId, workspaceId, session);
+      return Expense.findOneAndUpdate(
+        { _id: id, userId, workspaceId },
+        {
+          expenseTypeId: category._id,
+          amount,
+          date: new Date(date),
+        },
+        { returnDocument: "after", runValidators: true, session },
+      );
+    });
 
     if (!updatedExpense) {
       return res.status(404).json({ message: "Expense not found" });
@@ -105,6 +113,9 @@ exports.updateExpense = async (req, res) => {
 
     res.status(200).json(updatedExpense);
   } catch (error) {
+    if (error.code === "LEDGER_NOT_FOUND" || error.code === "CATEGORY_UNAVAILABLE") {
+      return res.status(error.status).json({ message: error.message });
+    }
     console.log(error);
     res.status(500).json({ message: "Server Error" });
   }
